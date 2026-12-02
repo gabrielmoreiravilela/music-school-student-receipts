@@ -1,7 +1,7 @@
 # Requisitos de Software
 
 > **Projeto:** Music School Student Receipts
-> **Versão do documento:** 1.0
+> **Versão do documento:** 1.1
 > **Milestone:** `MVP v1.0`
 > **Última atualização:** 2026-12-02
 
@@ -13,8 +13,9 @@
 4. [Requisitos funcionais](#4-requisitos-funcionais)
 5. [Requisitos não funcionais](#5-requisitos-não-funcionais)
 6. [Rastreabilidade](#6-rastreabilidade)
-7. [Glossário](#7-glossário)
-8. [Documentos relacionados](#8-documentos-relacionados)
+7. [Modelo de dados e mapeamento para Java](#7-modelo-de-dados-e-mapeamento-para-java)
+8. [Glossário](#8-glossário)
+9. [Documentos relacionados](#9-documentos-relacionados)
 
 ---
 
@@ -141,7 +142,7 @@ Os itens abaixo **não** fazem parte do `MVP v1.0`:
 - **Descrição:** o sistema deve permitir emitir um recibo para um aluno ativo, informando valor, referência e data de emissão.
 - **Regras de negócio:**
   - O aluno deve existir e estar ativo. Aluno inexistente resulta em "não encontrado", e aluno inativo resulta em conflito (HTTP 409).
-  - O valor deve ser maior que zero e é informado em reais na tela, sendo convertido para centavos antes do envio.
+  - O valor deve ser maior que zero e no máximo R$ 999.999.999,99 (99.999.999.999 centavos). Ele é informado em reais na tela e convertido para centavos antes do envio.
   - A referência é obrigatória, por exemplo "Mensalidade 12/2026".
   - A data de emissão é opcional na requisição e, se omitida, assume a data atual.
   - O status inicial é `EMITIDO`.
@@ -243,7 +244,241 @@ Relação entre requisitos funcionais e os principais requisitos não funcionais
 
 ---
 
-## 7. Glossário
+## 7. Modelo de dados e mapeamento para Java
+
+Esta seção especifica o modelo relacional (SQLite) e o mapeamento para as classes do pacote `br.com.recibos.model`. O script `database/schema.sql` (issue #21) deve implementar exatamente o que está descrito aqui.
+
+### 7.1 Convenções
+
+| Tema | Convenção |
+|---|---|
+| Nomes | Tabelas e colunas em `snake_case`, singular (`aluno`, `recibo`). Atributos Java em `camelCase`. |
+| Chaves primárias | `INTEGER PRIMARY KEY AUTOINCREMENT`, geradas pelo banco e recuperadas com `getGeneratedKeys()`. |
+| Booleano | `INTEGER` com `CHECK (col IN (0, 1))`, pois o SQLite não possui tipo booleano. |
+| Dinheiro | `INTEGER` em centavos (R$ 150,50 = `15050`). Nunca `REAL`. |
+| Data | `TEXT` em ISO-8601 `yyyy-MM-dd` (por exemplo, `2026-12-02`). |
+| Data e hora | `TEXT` em ISO-8601 `yyyy-MM-dd'T'HH:mm:ss`, no fuso local, sem fração de segundo. |
+| Enumeração | `TEXT` com `CHECK (col IN (...))`, com o mesmo nome da constante do `enum` Java. |
+| Valores ausentes | Colunas opcionais usam `NULL`. Texto vazio enviado pelo usuário é convertido em `NULL` no `controller`. |
+| Integridade | `PRAGMA foreign_keys=ON` em toda conexão (`Conexao`), pois o SQLite o mantém desligado por padrão. |
+
+### 7.2 Diagrama entidade-relacionamento
+
+Um aluno pode ter zero ou muitos recibos (`1:N`). Cada recibo pertence a exatamente um aluno.
+
+````text
++-----------------------------+                +-----------------------------------+
+| aluno                       |                | recibo                            |
++-----------------------------+                +-----------------------------------+
+| PK id                       | 1            N | PK id                             |
+|    nome                     |----------------|    numero            (UNIQUE)     |
+|    cpf             (UNIQUE) |    possui      | FK aluno_id  --> aluno.id         |
+|    email                    |                |    aluno_nome        (snapshot)   |
+|    telefone                 |                |    valor_centavos                 |
+|    data_nascimento          |                |    referencia                     |
+|    ativo                    |                |    data_emissao                   |
+|    criado_em                |                |    status   (EMITIDO | CANCELADO) |
+|    atualizado_em            |                |    motivo_cancelamento            |
++-----------------------------+                |    cancelado_em                   |
+                                               |    criado_em                      |
+                                               +-----------------------------------+
+````
+
+Versão em Mermaid (renderizada pelo GitHub):
+
+````mermaid
+erDiagram
+    ALUNO ||--o{ RECIBO : possui
+    ALUNO {
+        INTEGER id PK
+        TEXT nome
+        TEXT cpf UK
+        TEXT email
+        TEXT telefone
+        TEXT data_nascimento
+        INTEGER ativo
+        TEXT criado_em
+        TEXT atualizado_em
+    }
+    RECIBO {
+        INTEGER id PK
+        INTEGER numero UK
+        INTEGER aluno_id FK
+        TEXT aluno_nome
+        INTEGER valor_centavos
+        TEXT referencia
+        TEXT data_emissao
+        TEXT status
+        TEXT motivo_cancelamento
+        TEXT cancelado_em
+        TEXT criado_em
+    }
+````
+
+### 7.3 Tabela `aluno`
+
+| Coluna | Tipo SQLite | Nulo? | Padrão | Restrições e observações |
+|---|---|---|---|---|
+| `id` | `INTEGER` | Não | autoincremento | **PK** (`AUTOINCREMENT`). |
+| `nome` | `TEXT` | Não | — | `COLLATE NOCASE`. `CHECK (length(trim(nome)) BETWEEN 1 AND 120)`. |
+| `cpf` | `TEXT` | Sim | `NULL` | **UNIQUE** (o SQLite permite vários `NULL`). Quando informado, somente 11 dígitos: `CHECK (cpf IS NULL OR (length(cpf) = 11 AND cpf NOT GLOB '*[^0-9]*'))`. Gravado sem pontuação. |
+| `email` | `TEXT` | Sim | `NULL` | Formato validado no `controller` (RF01). |
+| `telefone` | `TEXT` | Sim | `NULL` | Texto livre, pois pode ter DDD, `+55`, espaços ou hífen. |
+| `data_nascimento` | `TEXT` | Sim | `NULL` | `yyyy-MM-dd`. `CHECK (data_nascimento IS NULL OR date(data_nascimento) = data_nascimento)`. |
+| `ativo` | `INTEGER` | Não | `1` | `CHECK (ativo IN (0, 1))`. `1` = ativo e `0` = inativo. |
+| `criado_em` | `TEXT` | Não | data/hora atual local | `yyyy-MM-dd'T'HH:mm:ss`. Não muda após a criação. |
+| `atualizado_em` | `TEXT` | Não | data/hora atual local | Atualizado pelo DAO a cada edição, inativação ou reativação (RF04, RF05). |
+
+O valor padrão das colunas de data/hora é `strftime('%Y-%m-%dT%H:%M:%S', 'now', 'localtime')`.
+
+### 7.4 Tabela `recibo`
+
+| Coluna | Tipo SQLite | Nulo? | Padrão | Restrições e observações |
+|---|---|---|---|---|
+| `id` | `INTEGER` | Não | autoincremento | **PK** (`AUTOINCREMENT`). Identificador técnico, independente do número do recibo. |
+| `numero` | `INTEGER` | Não | — | **UNIQUE**. `CHECK (numero > 0)`. Gerado pelo back-end (RF07). Imutável. |
+| `aluno_id` | `INTEGER` | Não | — | **FK** para `aluno(id)` com `ON DELETE RESTRICT ON UPDATE RESTRICT`. Imutável. |
+| `aluno_nome` | `TEXT` | Não | — | Cópia do nome do aluno na emissão (snapshot). `CHECK (length(trim(aluno_nome)) > 0)`. Imutável. |
+| `valor_centavos` | `INTEGER` | Não | — | `CHECK (valor_centavos BETWEEN 1 AND 99999999999)`. Imutável. |
+| `referencia` | `TEXT` | Não | — | `CHECK (length(trim(referencia)) BETWEEN 1 AND 200)`. Imutável. |
+| `data_emissao` | `TEXT` | Não | — | `yyyy-MM-dd`. `CHECK (date(data_emissao) = data_emissao)`. O padrão "hoje" é aplicado no `controller` (RF06). |
+| `status` | `TEXT` | Não | `'EMITIDO'` | `CHECK (status IN ('EMITIDO', 'CANCELADO'))`. |
+| `motivo_cancelamento` | `TEXT` | Sim | `NULL` | Obrigatório quando `status = 'CANCELADO'`. |
+| `cancelado_em` | `TEXT` | Sim | `NULL` | `yyyy-MM-dd'T'HH:mm:ss`. Obrigatório quando `status = 'CANCELADO'`. |
+| `criado_em` | `TEXT` | Não | data/hora atual local | Momento da emissão. Imutável. |
+
+### 7.5 Restrições nomeadas
+
+| Nome | Tabela | Tipo | Regra |
+|---|---|---|---|
+| `pk_aluno` | `aluno` | PK | `id` |
+| `uq_aluno_cpf` | `aluno` | UNIQUE | `cpf` |
+| `ck_aluno_nome` | `aluno` | CHECK | Nome com 1 a 120 caracteres após trim |
+| `ck_aluno_cpf` | `aluno` | CHECK | CPF nulo ou com 11 dígitos numéricos |
+| `ck_aluno_ativo` | `aluno` | CHECK | `ativo` em (0, 1) |
+| `pk_recibo` | `recibo` | PK | `id` |
+| `uq_recibo_numero` | `recibo` | UNIQUE | `numero` |
+| `fk_recibo_aluno` | `recibo` | FK | `aluno_id` referencia `aluno(id)`, `ON DELETE RESTRICT` |
+| `ck_recibo_numero` | `recibo` | CHECK | `numero > 0` |
+| `ck_recibo_valor` | `recibo` | CHECK | `valor_centavos` entre 1 e 99.999.999.999 |
+| `ck_recibo_status` | `recibo` | CHECK | `status` em (`EMITIDO`, `CANCELADO`) |
+| `ck_recibo_cancelamento` | `recibo` | CHECK | Coerência entre status e campos de cancelamento (abaixo) |
+
+Regra de `ck_recibo_cancelamento`:
+
+- Se `status = 'EMITIDO'`, então `motivo_cancelamento IS NULL` e `cancelado_em IS NULL`.
+- Se `status = 'CANCELADO'`, então `length(trim(motivo_cancelamento)) > 0` e `cancelado_em IS NOT NULL`.
+
+### 7.6 Índices
+
+| Índice | Definição | Finalidade |
+|---|---|---|
+| `idx_aluno_nome` | `aluno(nome)` | Ordenação da listagem por nome (RF02). |
+| `idx_recibo_aluno_id` | `recibo(aluno_id)` | Filtro de recibos por aluno, resumo por aluno e verificação da FK (RF08, RF12). |
+| `idx_recibo_status` | `recibo(status)` | Filtro por status e resumo (RF08, RF12). |
+| (implícito) | `recibo(numero)` | Criado pela restrição `UNIQUE`. Atende a ordenação por número e a consulta `MAX(numero)`. |
+| (implícito) | `aluno(cpf)` | Criado pela restrição `UNIQUE`. |
+
+O filtro `nome LIKE '%termo%'` tem curinga no início e por isso não usa o índice. Para o volume do MVP (RNF06) isso é aceitável.
+
+### 7.7 Regras de integridade
+
+| # | Regra | Como é garantida |
+|---|---|---|
+| I1 | Todo recibo pertence a um aluno existente. | FK `fk_recibo_aluno` com `PRAGMA foreign_keys=ON`. |
+| I2 | Aluno com recibos não pode ser excluído fisicamente. | `ON DELETE RESTRICT`. Além disso, não existe `DELETE` de aluno no sistema (RF05). |
+| I3 | Recibo nunca é excluído. | Gatilho `trg_recibo_bloqueia_delete` (`BEFORE DELETE ON recibo`, com `RAISE(ABORT, ...)`). No código não existe `DELETE FROM recibo` e a API não tem rota `DELETE` de recibo (405). |
+| I4 | Número do recibo é único e nunca reutilizado. | `UNIQUE (numero)`, geração por `MAX(numero) + 1` dentro de transação e proibição de `DELETE` (I3), que impede a regressão do `MAX`. |
+| I5 | Campos do recibo, exceto os de cancelamento, são imutáveis. | Gatilho `trg_recibo_imutavel` (`BEFORE UPDATE ON recibo`) que aborta quando `numero`, `aluno_id`, `aluno_nome`, `valor_centavos`, `referencia`, `data_emissao` ou `criado_em` mudam de valor (`WHEN NEW.x IS NOT OLD.x`). |
+| I6 | Cancelamento é lógico e rastreável. | O DAO executa `UPDATE ... SET status = 'CANCELADO', motivo_cancelamento = ?, cancelado_em = ? WHERE id = ? AND status = 'EMITIDO'`. O `CHECK` `ck_recibo_cancelamento` impede cancelamento sem motivo ou data. |
+| I7 | Recibo cancelado não volta a `EMITIDO`. | Gatilho `trg_recibo_status_irreversivel` (`BEFORE UPDATE OF status ON recibo`, `WHEN OLD.status = 'CANCELADO' AND NEW.status <> 'CANCELADO'`). |
+| I8 | O recibo mantém o nome que o aluno tinha na emissão. | Coluna `aluno_nome`, copiada na emissão e protegida por I5. Editar o aluno (RF04) não toca em `recibo`. |
+| I9 | Recibo é emitido só para aluno ativo. | Regra de negócio no `ReciboController`. Não é uma restrição do banco, porque um aluno pode ser inativado depois sem afetar recibos já emitidos. |
+| I10 | O status de recibo só aceita os valores do domínio. | `CHECK` `ck_recibo_status` e `enum StatusRecibo`. |
+
+### 7.8 Mapeamento para as classes Java (`br.com.recibos.model`)
+
+#### Convenções de tipos
+
+| Situação | Tipo Java |
+|---|---|
+| Coluna `NOT NULL` preenchida pela aplicação | Primitivo (`long`, `boolean`) ou tipo imutável (`String`, `LocalDate`). |
+| Coluna gerada pelo banco antes do `INSERT` (`id`, `numero`, `criado_em`) | Wrapper ou objeto (`Long`, `LocalDateTime`), que vale `null` até o objeto ser persistido. |
+| Coluna `NULL`-ável | Wrapper ou objeto (`String`, `LocalDate`, `LocalDateTime`), com `null` representando ausência. |
+| `INTEGER` do SQLite (64 bits) | `long` / `Long`. |
+
+#### Enum `StatusRecibo`
+
+````java
+public enum StatusRecibo {
+    EMITIDO,
+    CANCELADO
+}
+````
+
+| Valor no banco (`recibo.status`) | Constante Java |
+|---|---|
+| `'EMITIDO'` | `StatusRecibo.EMITIDO` |
+| `'CANCELADO'` | `StatusRecibo.CANCELADO` |
+
+O DAO grava `status.name()` e lê com `StatusRecibo.valueOf(texto)`. Um valor desconhecido no banco indica dado corrompido e deve gerar `IllegalStateException`, nunca um valor padrão silencioso.
+
+#### Classe `Aluno` (tabela `aluno`)
+
+| Coluna | Atributo Java | Tipo Java | JSON | Observação |
+|---|---|---|---|---|
+| `id` | `id` | `Long` | `id` | `null` antes do `inserir`. |
+| `nome` | `nome` | `String` | `nome` | O `controller` aplica `trim`. |
+| `cpf` | `cpf` | `String` | `cpf` | `null` se não informado. Somente dígitos. |
+| `email` | `email` | `String` | `email` | `null` se não informado. |
+| `telefone` | `telefone` | `String` | `telefone` | `null` se não informado. |
+| `data_nascimento` | `dataNascimento` | `LocalDate` | `dataNascimento` | `null` se não informada. JSON `"yyyy-MM-dd"`. |
+| `ativo` | `ativo` | `boolean` | `ativo` | `true` por padrão em um aluno novo. |
+| `criado_em` | `criadoEm` | `LocalDateTime` | `criadoEm` | Preenchido pelo banco. Somente leitura para o cliente. |
+| `atualizado_em` | `atualizadoEm` | `LocalDateTime` | `atualizadoEm` | Preenchido pelo DAO. Somente leitura para o cliente. |
+
+#### Classe `Recibo` (tabela `recibo`)
+
+| Coluna | Atributo Java | Tipo Java | JSON | Observação |
+|---|---|---|---|---|
+| `id` | `id` | `Long` | `id` | `null` antes da emissão. |
+| `numero` | `numero` | `Long` | `numero` | Atribuído pelo DAO em `emitir`. O zero à esquerda (`000123`) é formatação da tela. |
+| `aluno_id` | `alunoId` | `long` | `alunoId` | Obrigatório na emissão. |
+| `aluno_nome` | `alunoNome` | `String` | `alunoNome` | Copiado do aluno pelo `controller`/DAO na emissão. |
+| `valor_centavos` | `valorCentavos` | `long` | `valorCentavos` | Inteiro em centavos. Nunca `double`/`float`/`BigDecimal`. |
+| `referencia` | `referencia` | `String` | `referencia` | Obrigatória. |
+| `data_emissao` | `dataEmissao` | `LocalDate` | `dataEmissao` | JSON `"yyyy-MM-dd"`. |
+| `status` | `status` | `StatusRecibo` | `status` | JSON `"EMITIDO"` ou `"CANCELADO"`. |
+| `motivo_cancelamento` | `motivoCancelamento` | `String` | `motivoCancelamento` | `null` enquanto `EMITIDO`. |
+| `cancelado_em` | `canceladoEm` | `LocalDateTime` | `canceladoEm` | `null` enquanto `EMITIDO`. |
+| `criado_em` | `criadoEm` | `LocalDateTime` | `criadoEm` | Preenchido pelo banco. |
+
+As classes `Aluno` e `Recibo` são POJOs com construtor vazio, getters/setters e `toString()`. Elas não contêm SQL nem regras de negócio.
+
+### 7.9 Conversões entre SQLite/JDBC, Java e JSON
+
+| Dado | Leitura (`ResultSet`) | Escrita (`PreparedStatement`) | Cuidados |
+|---|---|---|---|
+| `INTEGER` não nulo (`id`, `valor_centavos`, `aluno_id`) | `rs.getLong("col")` | `ps.setLong(i, v)` | Usar `long` ponta a ponta, sem `int` (risco de estouro) e sem `double`. |
+| `INTEGER` nulo | `long v = rs.getLong("col"); rs.wasNull() ? null : v` | `ps.setNull(i, Types.INTEGER)` | `getLong` devolve `0` para `NULL`. Sempre verificar com `wasNull()`. |
+| Booleano (`ativo`) | `rs.getInt("ativo") == 1` | `ps.setInt(i, ativo ? 1 : 0)` | Não usar `getBoolean`/`setBoolean`. O mapeamento explícito mantém o significado de `0`/`1` claro. |
+| `TEXT` opcional | `rs.getString("col")` (já devolve `null`) | `ps.setString(i, v)` ou `ps.setNull(i, Types.VARCHAR)` | O `controller` converte `""` em `null` antes de chegar ao DAO. |
+| Data (`LocalDate`) | `LocalDate.parse(rs.getString("col"))` quando não nulo | `ps.setString(i, data.toString())` | O `toString()` de `LocalDate` já é `yyyy-MM-dd`. Não usar `rs.getDate`/`setDate`, que são frágeis com colunas `TEXT` no SQLite. |
+| Data e hora (`LocalDateTime`) | `LocalDateTime.parse(rs.getString("col"))` quando não nulo | `ps.setString(i, dt.truncatedTo(ChronoUnit.SECONDS).format(FORMATO))` | `FORMATO` = `DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss")`. O `toString()` omite os segundos quando valem zero, o que quebraria o formato padronizado. |
+| Enum (`status`) | `StatusRecibo.valueOf(rs.getString("status"))` | `ps.setString(i, status.name())` | Ver 7.8. |
+| Chave gerada | `ps.getGeneratedKeys()` | `Statement.RETURN_GENERATED_KEYS` | O DAO preenche `id` no objeto retornado. |
+| Valor em reais na tela | — | — | A conversão `R$ 1.234,56` ↔ centavos ocorre **somente** em `format.js` (`paraCentavos` / `formatarCentavos`). O back-end só trafega centavos. |
+
+Cuidados adicionais:
+
+- **Gson e `java.time`:** no Java 17 o Gson não serializa `LocalDate` e `LocalDateTime` por reflexão, por causa do encapsulamento do JDK. A issue `JsonUtil` deve registrar `TypeAdapter`s para esses dois tipos, com os formatos `yyyy-MM-dd` e `yyyy-MM-dd'T'HH:mm:ss`.
+- **Números no JSON:** `valorCentavos` é lido pelo JavaScript como `Number` (inteiro seguro até 9.007.199.254.740.991). O limite de 99.999.999.999 centavos fica muito abaixo desse valor, o que preserva a exatidão.
+- **Busca sem diferenciar caixa:** `COLLATE NOCASE` e o `LIKE` do SQLite ignoram maiúsculas/minúsculas **somente para caracteres ASCII**. "ana" encontra "Ana", mas "ângela" não encontra "Ângela". Isso é uma limitação aceita no MVP, e uma coluna de busca normalizada pode ser avaliada em versões futuras.
+- **Concorrência na numeração:** o SQLite aceita uma escrita por vez. Em caso de colisão no `UNIQUE (numero)`, o DAO repete a transação, conforme a decisão registrada na ADR de numeração e cancelamento.
+
+---
+
+## 8. Glossário
 
 | Termo | Definição |
 |---|---|
@@ -254,13 +489,44 @@ Relação entre requisitos funcionais e os principais requisitos não funcionais
 | **Centavos** | Representação do valor monetário como inteiro (R$ 150,50 = `15050`). |
 | **Referência** | Texto que descreve o motivo do recibo (por exemplo, "Mensalidade 12/2026"). |
 | **Snapshot do nome** | Cópia do nome do aluno gravada no recibo na emissão, para não mudar caso o cadastro seja editado depois. |
+| **PK / FK / UK** | Chave primária, chave estrangeira e chave única (restrição `UNIQUE`). |
+| **POJO** | Classe Java simples, com atributos, getters e setters, sem regra de negócio nem SQL. |
 
 ---
 
-## 8. Documentos relacionados
+## 9. Documentos relacionados
 
-- Modelo de dados e mapeamento para `Model` Java: seção a ser adicionada neste arquivo na issue #4.
+- Esquema SQL que implementa o modelo da seção 7: `database/schema.sql` (a criar).
 - Arquitetura e fluxo entre camadas: `docs/architecture/architecture.md` (a criar).
+- Contrato da API: `docs/architecture/api-contract.md` (a criar).
 - Decisões técnicas: `docs/decisions/` (ADRs).
 - Estratégia de testes: `docs/testing/test-strategy.md` (a criar).
 - Fluxo de contribuição: `docs/contributing/workflow.md` (a criar).
+````
+````
+
+## Commit
+
+Como a M0 é direto na `main`:
+
+````bash
+git add docs/requirements/software-requirements.md
+git commit -m "docs: document data model and Java mapping (#4)" -m "Closes #4"
+git push origin main
+````
+
+## O que mudou em relação à versão anterior
+
+- **Novo:** a seção 7 (modelo relacional, ER, restrições, índices, integridade, mapeamento Java e conversões). O glossário passou a ser a seção 8 e os documentos relacionados a 9.
+- **Ajustado:** a versão do documento (1.1), o sumário e a seção "Documentos relacionados".
+- **Ajustado:** o RF06, que agora cita o limite máximo do valor (R$ 999.999.999,99). Isso mantém o requisito coerente com o `CHECK` de `valor_centavos`. Se não quiser limite, remova o trecho do RF06 e o `BETWEEN` do `CHECK`.
+
+## Decisões minhas que valem sua revisão
+
+- **Três gatilhos (I3, I5, I7):** bloqueiam `DELETE` de recibo, alteração de campos imutáveis e reversão de cancelamento no próprio banco. Isso torna o RNF01 verificável por teste de DAO. Se achar excessivo para o MVP, mantenha só o I3.
+- **`COLLATE NOCASE` em `nome`:** faz a ordenação ignorar caixa, e sem ele "ana" apareceria depois de "Zé". Há a limitação de acentos descrita na seção 7.9.
+- **Datas como `TEXT` ISO-8601:** é a forma recomendada no SQLite e simplifica o `LocalDate.parse`. O ponto de atenção é o formato com segundos, descrito na tabela de conversões.
+- **Registrar na issue #21 (`schema.sql`):** os nomes das restrições e gatilhos da seção 7 devem ser usados literalmente, para que o documento e o script fiquem alinhados.
+- **Registrar na issue do `JsonUtil`:** o `TypeAdapter` para `java.time`, que é um tropeço comum com Gson no Java 17.
+
+Ao fechar a issue, marque os três critérios de aceite e mova o card para `Done`. Depois me diga e seguimos para a **#5** (`architecture.md`).
