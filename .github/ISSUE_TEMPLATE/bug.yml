@@ -1,0 +1,68 @@
+name: Bug
+description: Algo não está funcionando como o esperado.
+title: "[Bug]: "
+labels: ["type: bug"]
+body:
+  - type: textarea
+    id: descricao
+    attributes:
+      label: Descrição do problema
+      description: O que está errado, em uma ou duas frases.
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Passos para reproduzir
+      value: |
+        1. 
+        2. 
+        3. 
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: Resultado esperado
+    validations:
+      required: true
+  - type: textarea
+    id: obtido
+    attributes:
+      label: Resultado obtido
+      description: Inclua mensagem de erro, status HTTP ou log do servidor, se houver.
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Área afetada
+      description: Adicione a label `area:` correspondente na lateral da issue.
+      options:
+        - Frontend
+        - Backend
+        - Database
+        - Docs
+        - DevOps
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: Replique este valor no campo Priority do Project.
+      options:
+        - P1 - High
+        - P2 - Medium
+        - P3 - Low
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Critérios de aceite
+      value: |
+        - [ ] Cenário de reprodução não falha mais
+        - [ ] Cenário coberto no `docs/testing/test-strategy.md` ou em teste automatizado
+    validations:
+      required: true

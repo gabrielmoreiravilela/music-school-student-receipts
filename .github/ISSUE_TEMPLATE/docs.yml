@@ -1,0 +1,65 @@
+name: Docs
+description: Criação ou atualização de documentação em docs/ ou no README.
+title: "[Docs]: "
+labels: ["area: docs", "type: technical-task"]
+body:
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto
+      description: Qual documento será criado ou alterado e por quê.
+    validations:
+      required: true
+  - type: textarea
+    id: entregaveis
+    attributes:
+      label: Entregáveis / Ficheiros
+      description: Caminho exato do arquivo e as seções que ele deve conter.
+      placeholder: |
+        - `docs/decisions/ADR-001-monorepo.md`
+          - Contexto, Decisão, Alternativas, Consequências
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Critérios de aceite
+      value: |
+        - [ ] Arquivo criado no caminho previsto
+        - [ ] Todas as seções previstas preenchidas
+        - [ ] Sem informação que contradiga outros documentos de `docs/`
+        - [ ] Commit enviado para a branch `main`
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      description: Replique este valor no campo Phase do Project.
+      options:
+        - M0 — Project Foundation
+        - M1 — Database & Backend JDBC
+        - M2 — Frontend & Receipt Print
+        - M3 — Quality & Release
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: Replique este valor no campo Priority do Project.
+      options:
+        - P1 - High
+        - P2 - Medium
+        - P3 - Low
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Tamanho sugerido
+      options:
+        - S (~20-30 min)
+        - M (~45-60 min)
+    validations:
+      required: true

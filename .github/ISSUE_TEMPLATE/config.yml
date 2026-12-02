@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Documentação do projeto
+    url: https://github.com/gabrielmoreiravilela/music-school-student-receipts/tree/main/docs
+    about: Consulte requisitos, arquitetura e decisões antes de abrir uma issue.

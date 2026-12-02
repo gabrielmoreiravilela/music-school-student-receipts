@@ -1,0 +1,70 @@
+name: Feature
+description: Funcionalidade nova ou melhoria visível ao usuário.
+title: "[Feature]: "
+labels: ["type: feature"]
+body:
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto
+      description: Qual necessidade do usuário esta funcionalidade atende e qual RF ela cobre.
+      placeholder: RF07 - emitir recibo numerado vinculado a um aluno.
+    validations:
+      required: true
+  - type: textarea
+    id: descricao
+    attributes:
+      label: Descrição técnica
+      description: O que precisa ser implementado, em qual camada e com quais regras.
+    validations:
+      required: true
+  - type: textarea
+    id: entregaveis
+    attributes:
+      label: Entregáveis / Ficheiros
+      description: Lista de pastas e arquivos que serão criados ou editados.
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Critérios de aceite
+      description: Itens objetivos e verificáveis para marcar a issue como Done.
+      value: |
+        - [ ] Comportamento esperado funciona de ponta a ponta
+        - [ ] Casos de erro retornam a mensagem/status previsto
+        - [ ] Pull request mesclado na `main` com `Closes #N`
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      description: Replique este valor no campo Phase do Project.
+      options:
+        - M0 — Project Foundation
+        - M1 — Database & Backend JDBC
+        - M2 — Frontend & Receipt Print
+        - M3 — Quality & Release
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: Replique este valor no campo Priority do Project.
+      options:
+        - P1 - High
+        - P2 - Medium
+        - P3 - Low
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Tamanho sugerido
+      options:
+        - S (~20-30 min)
+        - M (~45-60 min)
+    validations:
+      required: true

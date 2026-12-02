@@ -1,0 +1,65 @@
+name: Task
+description: Trabalho técnico que não representa uma funcionalidade visível ao usuário.
+title: "[Task]: "
+labels: ["type: technical-task"]
+body:
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto
+      description: Por que esta tarefa existe e o que ela destrava.
+      placeholder: Configurar o projeto Maven do backend com Java 17.
+    validations:
+      required: true
+  - type: textarea
+    id: entregaveis
+    attributes:
+      label: Entregáveis / Ficheiros
+      description: Lista de pastas e arquivos que serão criados ou editados.
+      placeholder: |
+        - `backend/pom.xml`
+        - `backend/src/main/java/br/com/recibos/Main.java`
+    validations:
+      required: true
+  - type: textarea
+    id: criterios
+    attributes:
+      label: Critérios de aceite
+      description: Itens objetivos para marcar a issue como Done.
+      value: |
+        - [ ] Ficheiros criados nos caminhos previstos
+        - [ ] Commit enviado para a branch `main`
+    validations:
+      required: true
+  - type: dropdown
+    id: phase
+    attributes:
+      label: Phase
+      description: Replique este valor no campo Phase do Project.
+      options:
+        - M0 — Project Foundation
+        - M1 — Database & Backend JDBC
+        - M2 — Frontend & Receipt Print
+        - M3 — Quality & Release
+    validations:
+      required: true
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      description: Replique este valor no campo Priority do Project.
+      options:
+        - P1 - High
+        - P2 - Medium
+        - P3 - Low
+    validations:
+      required: true
+  - type: dropdown
+    id: size
+    attributes:
+      label: Tamanho sugerido
+      options:
+        - S (~20-30 min)
+        - M (~45-60 min)
+    validations:
+      required: true
