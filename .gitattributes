@@ -1,0 +1,20 @@
+# Normaliza quebras de linha para LF no repositório
+* text=auto eol=lf
+
+# Scripts do Windows precisam de CRLF
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Script shell do Maven Wrapper precisa de LF
+mvnw text eol=lf
+
+# Arquivos binários (Git não altera o conteúdo)
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
+*.jar binary
+*.db binary
+*.sqlite binary
