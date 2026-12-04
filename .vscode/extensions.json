@@ -1,0 +1,11 @@
+{
+  "recommendations": [
+    "vscjava.vscode-java-pack",
+    "redhat.java",
+    "vscjava.vscode-maven",
+    "shengchen.vscode-checkstyle",
+    "qwtel.sqlite-viewer",
+    "editorconfig.editorconfig",
+    "ritwickdey.liveserver"
+  ]
+}

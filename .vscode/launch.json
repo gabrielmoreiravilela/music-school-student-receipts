@@ -1,0 +1,15 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Back-end: br.com.recibos.Main",
+      "request": "launch",
+      "mainClass": "br.com.recibos.Main",
+      "projectName": "music-school-student-receipts",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/.env",
+      "console": "integratedTerminal"
+    }
+  ]
+}
